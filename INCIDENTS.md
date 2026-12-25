@@ -25,12 +25,12 @@
 - Risk/notes: Query shape is equivalent for existing fields; `GROUP BY leads.id` is valid for SQLite and returns one row per lead. No schema/index changes.
 
 ## Bug 4 - Sales manager seeing Accounts team leads
-- Symptom:
-- How found:
-- Root cause:
-- Fix:
-- Tests:
-- Risk/notes:
+- Symptom: A sales manager could see leads belonging to the Accounts team (and vice versa), violating team scoping.
+- How found: Inspected `server/lib/access.js` and compared with README role table ("manager - every lead in their team"). `leadScope()` returned `1 = 1` for both admin and manager.
+- Root cause: Role check treated `manager` the same as `admin` (`role === 'admin' || role === 'manager' => 1=1`), so managers were not constrained to `leads.team`.
+- Fix: Split manager from admin in `server/lib/access.js`: admin keeps full access; manager is scoped to `leads.team = ?` (their team); member rule unchanged.
+- Tests: Added `test/access.test.js` asserting a sales manager sees only sales-team leads while an admin still sees all teams. Fails before fix, passes after.
+- Risk/notes: Minimal, isolated change to access predicate. Member behavior unchanged. No DB changes.
 
 ## Bug 5 - Notes empty after DB migration
 - Symptom:
