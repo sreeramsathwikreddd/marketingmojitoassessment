@@ -9,12 +9,12 @@
 - Risk/notes: No schema change. Digest window now deterministic regardless of server TZ; aligns with existing `+05:30` end bound.
 
 ## Bug 2 - "Leads today" counter drops back to zero on live site
-- Symptom:
-- How found:
-- Root cause:
-- Fix:
-- Tests:
-- Risk/notes:
+- Symptom: Dashboard "Leads today" intermittently dropped to zero on live (Lambda) but appeared stable on a developer's single-process laptop.
+- How found: Inspected `server/app.js` (`leadsToday`/`counterDay` in-memory, `/api/stats`, POST increment) and README notes (Lambda multi-instance, instances freeze/shut down, requests routed to any instance). Reproduced by creating a lead on one app instance then reading `/api/stats` from a new instance backed by the same DB — counter reset to 0.
+- Root cause: `leadsToday` was process-local in-memory state (`let leadsToday = 0`) reset on new process/instance and only incremented in the instance that handled POST. In Lambda (multi-instance, freeze/shutdown) this state is not shared or durable; restarts/cold starts show 0.
+- Fix: Removed in-memory counter/reset logic. `GET /api/stats` now computes `COUNT(*)` from SQLite for the current IST day window (explicit `+05:30` bounds, clock-injected) so it is durable and instance-independent. (`server/app.js` only; no schema change.)
+- Tests: Added `test/stats.test.js` (2 tests): counter persists across two app instances on same DB; only current IST-day leads are counted. Fails before fix, passes after.
+- Risk/notes: Stats is now a DB read per poll (cheap, indexed by table scan on small table; acceptable for this app). IST day window uses explicit +05:30 bounds consistent with Bug 1; created_at remains UTC from DB default.
 
 ## Bug 3 - Leads list slow with a few hundred leads
 - Symptom:
