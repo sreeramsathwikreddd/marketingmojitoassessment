@@ -17,12 +17,12 @@
 - Risk/notes: Stats is now a DB read per poll (cheap, indexed by table scan on small table; acceptable for this app). IST day window uses explicit +05:30 bounds consistent with Bug 1; created_at remains UTC from DB default.
 
 ## Bug 3 - Leads list slow with a few hundred leads
-- Symptom:
-- How found:
-- Root cause:
-- Fix:
-- Tests:
-- Risk/notes:
+- Symptom: Leads list took several seconds to load with a few hundred leads (prod: each SQLite query is ~10ms network round trip).
+- How found: Inspected `GET /api/leads` in `server/app.js`: it selected all leads then looped per lead to fetch owner name and note count. Added a query-counting test (30 leads) showing 62 DB prepares for one request (1 + 2*N pattern).
+- Root cause: Classic N+1 query pattern in `GET /api/leads` (one owner lookup + one notes COUNT per lead). With ~400 leads this becomes ~801 round trips (~8s at 10ms/query), matching the reported latency.
+- Fix: Replaced the per-lead loop with a single grouped query using `LEFT JOIN users owner` and `LEFT JOIN notes` + `COUNT(notes.id)` grouped by `leads.id`, preserving response shape (`owner_name`, `notes_count`).
+- Tests: Added `test/leads_n1.test.js` asserting a 30-lead list request uses <= 3 DB prepares. Fails before fix (62 queries), passes after.
+- Risk/notes: Query shape is equivalent for existing fields; `GROUP BY leads.id` is valid for SQLite and returns one row per lead. No schema/index changes.
 
 ## Bug 4 - Sales manager seeing Accounts team leads
 - Symptom:
