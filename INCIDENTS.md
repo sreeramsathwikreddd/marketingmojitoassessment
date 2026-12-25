@@ -41,9 +41,9 @@
 - Risk/notes: Forward-only, idempotent backfill (`WHERE content IS NULL`). Safe for prod where 003 already ran. No code-path change.
 
 ## Bug 6 - Duplicate thank-you messages and duplicate leads
-- Symptom:
-- How found:
-- Root cause:
-- Fix:
-- Tests:
-- Risk/notes:
+- Symptom: Some enquiries produced two thank-you emails and two identical leads in the list (reported for mobile users on slow connections tapping Send more than once).
+- How found: Inspected `POST /api/leads` in `server/app.js`, `web/src/EnquiryForm.jsx`, and `001_init.sql`. The form generated a `submission_id` UUID but the API never deduped on it; `leads.submission_id` had no uniqueness constraint. API also sent the thank-you mail before inserting the row, so duplicate requests sent duplicate mails and inserted duplicate rows.
+- Root cause: No idempotency/deduplication for enquiry submissions: `submission_id` was carried but unenforced (no unique index, no lookup), and the handler was not safe for retries/double-submits.
+- Fix: Added `005_unique_submission_id.sql` (partial unique index on `submission_id` when not null). Made `POST /api/leads` idempotent: return existing lead for a known `submission_id` (and catch unique-constraint races); insert then send thank-you mail only for a newly created lead. Added small frontend guard in `EnquiryForm.jsx` (`sending` state + disabled submit) to prevent double-tap resubmits.
+- Tests: Added `test/dedupe.test.js` posting the same `submission_id` twice; asserts one lead row, one outbox email, same returned id. Fails before fix, passes after.
+- Risk/notes: Partial unique index allows multiple NULL `submission_id` rows (legacy/API callers without id). Mail is sent after successful insert (prevents duplicates; rare mail failure leaves a stored lead but retry is idempotent and will not resend). No existing migration edited.
