@@ -33,12 +33,12 @@
 - Risk/notes: Minimal, isolated change to access predicate. Member behavior unchanged. No DB changes.
 
 ## Bug 5 - Notes empty after DB migration
-- Symptom:
-- How found:
-- Root cause:
-- Fix:
-- Tests:
-- Risk/notes:
+- Symptom: After the latest DB migration, notes on every lead showed up empty in the UI/API.
+- How found: Inspected migrations and read path. `003_notes_content.sql` added `content` then ran `UPDATE notes SET content = body WHERE content IS NOT NULL` (backwards condition). `GET /api/leads/:id` selects `notes.content AS text`, while seed/legacy rows had `body` populated and `content` NULL. Reproduced by applying 001-003, inserting a legacy body-only note, then reading via API (text was null).
+- Root cause: Migration 003's backfill condition was inverted (`WHERE content IS NOT NULL` instead of `IS NULL`), so no existing rows were copied from `body` to `content`. New notes were unaffected because POST inserts both columns.
+- Fix: Added new migration `server/migrations/004_backfill_notes_content.sql` to backfill `content = body` where `content IS NULL`. Did **not** edit migration 003 (already applied in production per README).
+- Tests: Added `test/notes_migration.test.js` that simulates prod history (001-003 applied, legacy body-only note exists), runs pending migrations, then asserts the note text is returned by API. Fails before 004, passes after.
+- Risk/notes: Forward-only, idempotent backfill (`WHERE content IS NULL`). Safe for prod where 003 already ran. No code-path change.
 
 ## Bug 6 - Duplicate thank-you messages and duplicate leads
 - Symptom:
